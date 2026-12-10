@@ -1,0 +1,59 @@
+name: DevSecOps - Trivy SCA Dependency Scan
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write # Permet d'importer les alertes SARIF dans GitHub Security
+
+jobs:
+  trivy-sca:
+    name: Trivy SCA Quality Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Action epinglee par SHA de commit (pas @master ni un tag mutable) :
+      # en mars 2026, 76 tags de trivy-action ont ete force-pushes vers un infostealer.
+      - name: Run Trivy Vulnerability Scanner in FS (Filesystem) mode
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          format: "sarif"
+          output: "trivy-results.sarif"
+          severity: "HIGH,CRITICAL"
+          limit-severities-for-sarif: true # Sans ca, le SARIF ignore le filtre de severite
+          exit-code: "1" # Fait echouer le job si une faille HIGH/CRITICAL est detectee
+          ignore-unfixed: true # Ne bloque pas s'il n'existe aucun correctif officiel
+
+      - name: Display Trivy findings in job log
+        if: always()
+        run: |
+          python3 - <<'EOF'
+          import json
+          try:
+              data = json.load(open("trivy-results.sarif"))
+          except Exception as e:
+              print(f"No SARIF report: {e}"); raise SystemExit(0)
+          for run in data.get("runs", []):
+              results = run.get("results", [])
+              print(f"{len(results)} finding(s) HIGH/CRITICAL")
+              for res in results:
+                  loc = res["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+                  msg = " | ".join(l.strip() for l in res["message"]["text"].splitlines() if l.strip())
+                  print(f"- {res['ruleId']} [{loc}] {msg}")
+          EOF
+
+      - name: Upload Trivy SARIF report to GitHub Security
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        if: always() # Publie le rapport meme si Trivy a echoue
+        with:
+          sarif_file: "trivy-results.sarif"
