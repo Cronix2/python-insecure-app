@@ -1,0 +1,37 @@
+name: DevSecOps - Checkov IaC Security Scan
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write # Publication des alertes SARIF dans GitHub Security
+
+jobs:
+  checkov-iac:
+    name: Checkov IaC Quality Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run Checkov IaC Scan (Terraform & Dockerfile)
+        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12.3150.0
+        with:
+          directory: .
+          framework: terraform,dockerfile
+          output_format: cli,sarif
+          output_file_path: console,checkov-results.sarif
+          soft_fail: false # Hard Security Gate : le job echoue des qu'une regle IaC echoue
+
+      - name: Upload Checkov SARIF report to GitHub Security
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        if: always()
+        with:
+          sarif_file: checkov-results.sarif
+          category: "checkov" # distinct des SARIF Trivy
