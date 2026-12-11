@@ -66,3 +66,25 @@ jobs:
           name: trivy-image-results.sarif
           path: trivy-image-results.sarif
           retention-days: 14
+
+      - name: Trivy report (table format)
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "python-insecure-app:${{ github.sha }}"
+          format: "table"
+          output: "trivy-image-table.txt"
+          severity: "HIGH,CRITICAL"
+          exit-code: "0"          # affichage seulement, la Quality Gate reste l'etape SARIF
+          skip-setup-trivy: true  # Trivy deja installe par l'etape precedente
+
+      - name: Publish table to job summary
+        if: always()
+        run: |
+          cat trivy-image-table.txt
+          {
+            echo '## Trivy Image Scan (HIGH/CRITICAL)'
+            echo '```'
+            cat trivy-image-table.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
