@@ -1,0 +1,21 @@
+# Dockerfile.vulnerable - NE JAMAIS UTILISER EN PRODUCTION
+# ERREUR 3 : image complete obese (~1 Go) avec des centaines de paquets OS et des compilateurs
+FROM python:3.13
+
+WORKDIR /app
+
+# ERREUR 2 : outils d'attaque installes / conserves (bash, gcc deja presents dans l'image)
+RUN apt-get update && apt-get install -y \
+    curl \
+    wget \
+    netcat-openbsd \
+    vim
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY app ./app
+
+# ERREUR 1 : aucune directive USER -> le conteneur tourne en root (UID 0)
+EXPOSE 1337
+CMD ["python3", "-m", "fastapi", "run", "app/main.py", "--port", "1337"]

@@ -1,9 +1,5 @@
-# Dependances legacy VOLONTAIREMENT vulnerables (TP triage SCA) - NE PAS DEPLOYER
-# Melange attendu : CRITICAL (pyyaml), HIGH (urllib3), MEDIUM (jinja2, requests, idna), LOW/MEDIUM (certifi)
-fastapi==0.115.0
-pyyaml==5.3.1
-jinja2==3.1.4
-requests==2.31.0
-urllib3==2.2.2
-idna==3.6
-certifi==2024.2.2
+# Dependances applicatives assainies (versions corrigees, epinglees)
+fastapi[standard]==0.165.1
+jinja2==3.1.6
+requests~=2.34.0
+python-dotenv
