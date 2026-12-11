@@ -1,0 +1,61 @@
+# syntax=docker/dockerfile:1
+
+# =============================================================================
+# STAGE 1 : BUILDER - installation isolee des dependances dans /opt/venv
+# =============================================================================
+FROM python:3.13-slim-trixie AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv
+
+WORKDIR /app
+
+RUN python3 -m venv ${VIRTUAL_ENV}
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+# Retrait de pip de l'image finale : en production on n'installe rien (comme apt).
+# pip embarque ses propres copies de urllib3 / msgpack / setuptools, declarees dans son SBOM
+# (pip-*.dist-info/sboms) : Trivy y detectait 5 CVE HIGH (urllib3 2.7.0, msgpack 1.1.2, setuptools 70.3.0).
+RUN ${VIRTUAL_ENV}/bin/python3 -m pip uninstall -y pip \
+    && /usr/local/bin/python3 -m pip uninstall -y pip
+
+# =============================================================================
+# STAGE 2 : RUNTIME DISTROLESS NON-ROOT - zero shell, zero outil d'attaque
+# =============================================================================
+FROM gcr.io/distroless/python3-debian13:nonroot AS runtime
+
+LABEL project="Python Insecure App" \
+      service="FastAPI" \
+      security.hardened="distroless-nonroot"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:/usr/local/bin:/usr/bin:/bin"
+
+WORKDIR /app
+
+# CORRECTIF par rapport au sujet : le venv cree dans python:3.13-slim pointe vers
+# /usr/local/bin/python3, absent de distroless. On recopie l'interpreteur du builder
+# (meme approche que le Dockerfile.distroless officiel du depot), sinon l'app ne demarre pas.
+COPY --from=builder /usr/local/bin /usr/local/bin
+COPY --from=builder /usr/local/lib /usr/local/lib
+
+# Uniquement le venv et le code applicatif
+COPY --from=builder --chown=nonroot:nonroot /opt/venv /opt/venv
+COPY --chown=nonroot:nonroot app ./app
+
+# Execution strictement non-root (UID 65532)
+USER nonroot:nonroot
+
+EXPOSE 1337
+ENTRYPOINT ["/opt/venv/bin/python3", "-m", "fastapi", "run", "app/main.py", "--port", "1337"]
+
+# CKV_DOCKER_2 : sonde de sante en forme exec (pas de shell ni de curl dans distroless)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1337/docs', timeout=3)"]

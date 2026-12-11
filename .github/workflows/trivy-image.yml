@@ -1,0 +1,90 @@
+name: DevSecOps - Trivy Container Image Scan
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write # Publication des alertes SARIF dans l'onglet Security
+
+jobs:
+  docker-build-and-scan:
+    name: Build & Scan Docker Image (Trivy)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build Docker image
+        run: |
+          docker build -f Dockerfile.hardened -t python-insecure-app:${{ github.sha }} .
+
+      - name: Run Trivy Vulnerability Scanner (Image Mode)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "python-insecure-app:${{ github.sha }}"
+          format: "sarif"
+          output: "trivy-image-results.sarif"
+          severity: "HIGH,CRITICAL"
+          limit-severities-for-sarif: true # sinon le SARIF (et donc l'exit-code) ignore le filtre
+          exit-code: "1" # Quality Gate bloquante sur HIGH/CRITICAL corrigeables
+          ignore-unfixed: true
+
+      - name: Display Trivy findings in job log
+        if: always()
+        run: |
+          python3 - <<'EOF'
+          import json
+          try:
+              data = json.load(open("trivy-image-results.sarif"))
+          except Exception as e:
+              print(f"No SARIF report: {e}"); raise SystemExit(0)
+          for run in data.get("runs", []):
+              results = run.get("results", [])
+              print(f"{len(results)} finding(s) HIGH/CRITICAL corrigeables")
+              for res in results:
+                  msg = " | ".join(l.strip() for l in res["message"]["text"].splitlines() if l.strip())
+                  print(f"- {res['ruleId']} {msg}")
+          EOF
+
+      - name: Upload Trivy Image SARIF report to GitHub Security
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        if: always()
+        with:
+          sarif_file: "trivy-image-results.sarif"
+          category: "trivy-image" # distinct du SARIF de trivy.yml (scan FS)
+
+      - name: Upload Trivy Image Report Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trivy-image-results.sarif
+          path: trivy-image-results.sarif
+          retention-days: 14
+
+      - name: Trivy report (table format)
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "python-insecure-app:${{ github.sha }}"
+          format: "table"
+          output: "trivy-image-table.txt"
+          severity: "HIGH,CRITICAL"
+          exit-code: "0"          # affichage seulement, la Quality Gate reste l'etape SARIF
+          skip-setup-trivy: true  # Trivy deja installe par l'etape precedente
+
+      - name: Publish table to job summary
+        if: always()
+        run: |
+          cat trivy-image-table.txt
+          {
+            echo '## Trivy Image Scan (HIGH/CRITICAL)'
+            echo '```'
+            cat trivy-image-table.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
