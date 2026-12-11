@@ -3,3 +3,5 @@ fastapi[standard]==0.165.1
 jinja2==3.1.6
 requests~=2.34.0
 python-dotenv
+# Dependance transitive (via requests) epinglee : CVE-2026-97687 / CVE-2026-97689 corrigees en 2.8.0
+urllib3>=2.8.0
