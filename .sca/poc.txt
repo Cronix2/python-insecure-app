@@ -1,0 +1,2 @@
+# CVE avec preuve de concept publique (GitHub / Exploit-DB) -> exploitabilite PUBLIC_POC (x2)
+CVE-2020-14343  # PyYAML full_load : execution de code via objet Python serialise, PoC publiques

@@ -1,0 +1,5 @@
+# CVE non atteignables (reachability negative) -> exploitabilite UNREACHABLE (x0) -> P4
+# Revue par : Security Champion ESIEA - a re-verifier a chaque release
+CVE-2024-56201  # Jinja2 : sortie du sandbox ; l'application n'utilise pas SandboxedEnvironment
+CVE-2024-56326  # Jinja2 : sortie du sandbox via str.format ; idem, sandbox jamais instancie
+CVE-2025-27516  # Jinja2 : sortie du sandbox via le filtre attr ; idem

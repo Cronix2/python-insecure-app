@@ -1,0 +1,49 @@
+name: DevSecOps - SCA Triage Engine (P0-P4)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sca-triage:
+    name: SCA Risk Triage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Scan complet NON bloquant : c'est le moteur de triage qui decide, pas le CVSS brut
+      - name: Trivy scan (JSON natif, toutes severites)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          format: "json"
+          output: "trivy-report.json"
+          severity: "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"
+          exit-code: "0"
+
+      - name: Download CISA KEV catalog
+        run: |
+          curl -fsSL -o kev.json https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json \
+            || echo '{"vulnerabilities": []}' > kev.json
+          python3 -c "import json; print(len(json.load(open('kev.json'))['vulnerabilities']), 'CVE dans le catalogue KEV')"
+
+      - name: Run triage engine (Quality Gate = P0)
+        run: |
+          python3 triage_engine.py \
+            --input trivy-report.json \
+            --asset-name python-insecure-app \
+            --asset-context INTERNET_FACING_CRITICAL \
+            --kev kev.json \
+            --poc .sca/poc.txt \
+            --unreachable .sca/unreachable.txt \
+            --markdown "$GITHUB_STEP_SUMMARY" \
+            --fail-on P0
