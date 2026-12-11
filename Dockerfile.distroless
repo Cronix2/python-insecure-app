@@ -35,3 +35,9 @@ COPY --from=build ${VIRTUAL_ENV} ${VIRTUAL_ENV}
 COPY app app
 EXPOSE ${INTERNAL_SERVICE_PORT}
 ENTRYPOINT [ "python3", "-m", "fastapi", "run", "app/main.py", "--port", "1337" ]
+
+# CKV_DOCKER_3 : utilisateur non-root explicite (UID 65532 = nonroot des images distroless/DHI)
+USER 65532:65532
+# CKV_DOCKER_2 : sonde de sante en forme exec (sans shell ni curl, compatible distroless)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1337/docs', timeout=3)"]

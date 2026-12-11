@@ -27,3 +27,7 @@ USER $NONROOT
 COPY --chown=$NONROOT app app
 ENTRYPOINT [ "" ]
 CMD [ "python3", "-m", "fastapi", "run", "app/main.py", "--port", "1337" ]
+
+# CKV_DOCKER_2 : sonde de sante en forme exec (sans shell ni curl, compatible distroless)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1337/docs', timeout=3)"]
